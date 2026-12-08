@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""
+@file       sync_raw_jpeg.py
+@brief      Synchronize RAW directory with JPEG directory by deleting orphaned RAW files.
+@details    This script scans a directory of JPEG files and a directory of RAW (.NEF) files.
+            Any RAW file that does not have a corresponding JPEG file (matching base name)
+            will be deleted.
+"""
+
+import argparse
+import logging
+from pathlib import Path
+
+
+def sync_directories(
+    jpeg_dir: Path,
+    raw_dir: Path,
+    jpeg_exts: tuple[str, ...] = (".jpg", ".jpeg"),
+    raw_ext: str = ".nef",
+    dry_run: bool = False,
+) -> None:
+    """
+    @brief      Removes RAW files that do not have a corresponding JPEG file.
+    @param      jpeg_dir    Path object pointing to the JPEG directory.
+    @param      raw_dir     Path object pointing to the RAW directory.
+    @param      jpeg_exts   Tuple of allowed extensions for the JPEG files (lowercase).
+    @param      raw_ext     Extension of the RAW files (lowercase).
+    @param      dry_run     If True, logs the files to be deleted without actually deleting them.
+    @return     None
+    @exception  FileNotFoundError If either directory does not exist.
+    """
+    if not jpeg_dir.is_dir():
+        raise FileNotFoundError(f"JPEG directory not found: {jpeg_dir}")
+    if not raw_dir.is_dir():
+        raise FileNotFoundError(f"RAW directory not found: {raw_dir}")
+
+    # Utilisation d'un set (table de hachage) pour une recherche en O(1)
+    jpeg_stems = {
+        file.stem for file in jpeg_dir.iterdir() if file.is_file() and file.suffix.lower() in jpeg_exts
+    }
+
+    logging.info(f"Found {len(jpeg_stems)} JPEG files in {jpeg_dir}")
+
+    deleted_count = 0
+    raw_files = [f for f in raw_dir.iterdir() if f.is_file() and f.suffix.lower() == raw_ext]
+
+    logging.info(f"Found {len(raw_files)} RAW files in {raw_dir}")
+
+    for raw_file in raw_files:
+        if raw_file.stem not in jpeg_stems:
+            if dry_run:
+                logging.info(f"[DRY RUN] Would delete: {raw_file}")
+            else:
+                try:
+                    raw_file.unlink()
+                    logging.debug(f"Deleted: {raw_file}")
+                    deleted_count += 1
+                except OSError as e:
+                    logging.error(f"Failed to delete {raw_file}: {e}")
+
+    if not dry_run:
+        logging.info(f"Successfully deleted {deleted_count} orphaned RAW files.")
+
+
+def main() -> None:
+    """
+    @brief      Main entry point of the script. Parses arguments and configures logging.
+    """
+    parser = argparse.ArgumentParser(description="Clean up orphaned RAW files based on existing JPEGs.")
+    parser.add_argument(
+        "--jpeg-dir", type=Path, default=Path("JPEG"), help="Path to the directory containing JPEG files."
+    )
+    parser.add_argument(
+        "--raw-dir", type=Path, default=Path("RAW"), help="Path to the directory containing RAW files."
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Simulate deletion without actually removing files."
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Enable debug logging for detailed output."
+    )
+
+    args = parser.parse_args()
+
+    log_level = logging.DEBUG if args.verbose else logging.INFO
+    logging.basicConfig(level=log_level, format="%(levelname)s: %(message)s")
+
+    try:
+        sync_directories(args.jpeg_dir, args.raw_dir, dry_run=args.dry_run)
+    except Exception as e:
+        logging.error(f"Execution failed: {e}")
+        exit(1)
+
+
+if __name__ == "__main__":
+    main()

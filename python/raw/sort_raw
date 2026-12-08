@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# First, create folders
+echo "Creating folders..."
+mkdir -p RAW
+mkdir -p JPEG
+
+# Moving photos
+mv *.NEF RAW/
+mv *.JPG JPEG/
+rm NC_FLLST.DAT
+
+# End of script
+echo "Done !"
